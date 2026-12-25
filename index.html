@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>減重門診模擬</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="五位本院減重門診個案（已去識別）的互動看診練習">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* 版面：手機優先的「門診病歷夾」——上方掛號單，看診時病歷（病史＋體重曲線）在上、決策卡在下；寬螢幕改左右兩欄 */
+:root {
+  --paper: #f1f4f2;      /* 病歷紙：帶一點綠的冷灰 */
+  --sheet: #ffffff;
+  --ink: #15302b;        /* 墨色 */
+  --muted: #5b6e69;
+  --rule: #d5dfdb;
+  --accent: #0e7c74;     /* 病歷筆的藍綠 */
+  --accent-soft: #dcefec;
+  --stamp: #3b4b9a;      /* 門診章的靛藍 */
+  --stamp-soft: #e4e7f6;
+  --good: #2e7d4f; --good-soft: #e1f1e6;
+  --warn: #9a6512; --warn-soft: #f6ecd8;
+  --bad: #a83434;  --bad-soft: #f7e3e3;
+  --f-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --f-body: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, "Consolas", monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f1715; --sheet: #17221f; --ink: #e3ece8; --muted: #9db0aa; --rule: #2a3a36;
+    --accent: #4fc1b5; --accent-soft: #163733; --stamp: #9aa6f0; --stamp-soft: #232a4d;
+    --good: #6cc890; --good-soft: #17301f; --warn: #e2b155; --warn-soft: #33290f; --bad: #ee8a8a; --bad-soft: #3a1c1c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f1715; --sheet: #17221f; --ink: #e3ece8; --muted: #9db0aa; --rule: #2a3a36;
+  --accent: #4fc1b5; --accent-soft: #163733; --stamp: #9aa6f0; --stamp-soft: #232a4d;
+  --good: #6cc890; --good-soft: #17301f; --warn: #e2b155; --warn-soft: #33290f; --bad: #ee8a8a; --bad-soft: #3a1c1c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.65; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-inline: 16px; padding-block: 18px 40px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.3; }
+button { font: inherit; color: inherit; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--f-data); font-variant-numeric: tabular-nums; }
+
+/* 頁首 */
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 2px solid var(--ink); }
+.top h1 { font-size: clamp(26px, 6vw, 38px); letter-spacing: .02em; }
+.top .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+.score { display: flex; align-items: baseline; gap: 6px; padding: 6px 12px; border: 2px solid var(--stamp); border-radius: 6px; color: var(--stamp); transform: rotate(-2deg); }
+.score b { font-family: var(--f-data); font-size: 22px; }
+.score span { font-size: 13px; letter-spacing: .08em; }
+
+/* 掛號單 */
+.intro { margin: 18px 0 10px; color: var(--muted); max-width: 62ch; }
+.roster { display: grid; gap: 12px; }
+.slot { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; align-items: center; width: 100%; text-align: left; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); padding: 12px 14px; cursor: pointer; transition: border-color .15s, transform .15s; }
+.slot:hover { border-color: var(--accent); transform: translateY(-1px); }
+.slot .face { width: 72px; height: 72px; border-radius: 8px; background: var(--accent-soft); display: grid; place-items: center; overflow: hidden; font-family: var(--f-display); font-size: 28px; color: var(--accent); }
+.slot .face img, .portrait img, .scene img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.slot .face img, .portrait img { object-position: 50% 12%; }
+.slot .meta { min-width: 0; }
+.slot .no { font-family: var(--f-data); font-size: 12px; color: var(--muted); letter-spacing: .06em; }
+.slot .who { font-weight: 700; font-size: 17px; }
+.slot .hook { color: var(--muted); font-size: 14px; }
+.chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+.chip.todo { background: var(--accent-soft); color: var(--accent); }
+.chip.done { background: var(--stamp-soft); color: var(--stamp); }
+.chip.best { background: var(--good-soft); color: var(--good); }
+.chip.ok { background: var(--warn-soft); color: var(--warn); }
+.chip.poor { background: var(--bad-soft); color: var(--bad); }
+.foot { margin-top: 26px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 12px; }
+.reset { background: none; border: 1px solid var(--rule); border-radius: 6px; padding: 4px 10px; font-size: 13px; color: var(--muted); cursor: pointer; margin-top: 8px; }
+
+/* 看診畫面 */
+.visit { display: grid; gap: 16px; margin-top: 16px; }
+@media (min-width: 900px) { .visit { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; } .visit .desk { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); } }
+.back { background: none; border: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 6px 0; }
+.chart { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; }
+.chart-head { display: grid; grid-template-columns: 88px 1fr; gap: 14px; padding: 14px; border-bottom: 1px dashed var(--rule); }
+.portrait { width: 88px; height: 110px; border-radius: 8px; background: var(--accent-soft); overflow: hidden; display: grid; place-items: center; font-family: var(--f-display); font-size: 34px; color: var(--accent); }
+.chart-head h2 { font-size: 22px; }
+.chart-head .tagline { color: var(--muted); font-size: 14px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pill { font-size: 12px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 99px; color: var(--muted); }
+.sec { padding: 12px 14px; border-bottom: 1px dashed var(--rule); }
+.sec:last-child { border-bottom: none; }
+.sec h3 { font-family: var(--f-body); font-size: 12px; letter-spacing: .12em; color: var(--accent); margin-bottom: 6px; }
+.sec ul { margin: 0; padding-left: 1.1em; }
+.hist summary { cursor: pointer; font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--accent); }
+.hist[open] summary { margin-bottom: 6px; }
+.hist .obj { margin-top: 6px; padding-top: 6px; border-top: 1px dotted var(--rule); }
+.fb .upd { font-size: 14px; color: var(--muted); border-top: 1px dotted var(--rule); padding-top: 6px; margin-top: 8px; }
+.sec li { margin: 2px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.stat { background: var(--paper); border-radius: 8px; padding: 6px 9px; }
+.stat .k { font-size: 12px; color: var(--muted); }
+.stat .v { font-family: var(--f-data); font-size: 17px; font-variant-numeric: tabular-nums; }
+.stat.new { outline: 2px solid var(--accent); animation: flash .9s ease-out; }
+@keyframes flash { from { background: var(--accent-soft); } to { background: var(--paper); } }
+.svgbox { width: 100%; }
+.svgbox svg { width: 100%; height: auto; display: block; }
+.legend { font-size: 12px; color: var(--muted); }
+.scene { margin: 0; border-bottom: 1px dashed var(--rule); overflow: hidden; background: var(--accent-soft); aspect-ratio: 3 / 2; max-width: 100%; display: none; }
+.scene.has { display: block; }
+
+/* 決策卡 */
+.desk { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r); padding: 16px; }
+.step { font-family: var(--f-data); font-size: 12px; color: var(--muted); letter-spacing: .08em; }
+.desk h3 { font-size: 21px; margin: 2px 0 6px; }
+.when { font-size: 13px; color: var(--stamp); font-weight: 700; }
+.situ { margin: 8px 0 12px; }
+.opts { display: grid; gap: 10px; }
+.opt { text-align: left; background: var(--paper); border: 1.5px solid var(--rule); border-radius: 8px; padding: 11px 13px; cursor: pointer; line-height: 1.5; }
+.opt:hover:not([disabled]) { border-color: var(--accent); }
+.opt[disabled] { cursor: default; }
+.opt.pick { border-color: var(--ink); }
+.opt.g-best.reveal { border-color: var(--good); background: var(--good-soft); }
+.opt.g-ok.reveal { border-color: var(--warn); }
+.opt.g-poor.reveal { border-color: var(--bad); }
+.opt .lab { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.real { display: inline-block; font-size: 12px; font-weight: 700; color: var(--stamp); border: 1.5px solid var(--stamp); border-radius: 4px; padding: 0 6px; }
+.fb { margin-top: 14px; padding: 12px 14px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.fb p { margin: 0 0 6px; }
+.fb p:last-child { margin-bottom: 0; }
+.fb .why { font-size: 15px; }
+.next { margin-top: 14px; width: 100%; background: var(--accent); color: var(--sheet); border: none; border-radius: 8px; padding: 12px; font-weight: 700; font-size: 16px; cursor: pointer; }
+.result h3 { font-size: 24px; }
+.grade { font-family: var(--f-display); font-size: 30px; color: var(--stamp); }
+.rows { display: grid; gap: 6px; margin: 12px 0; }
+.row { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dotted var(--rule); padding-bottom: 4px; }
+.row > span:first-child { flex-shrink: 0; }
+.row .v { font-family: var(--f-data); text-align: right; }
+.lesson { margin: 10px 0 0; padding-left: 1.1em; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+
+<div class="wrap" id="app"></div>
+
+<script>
+// ===== 個案資料：高榮家醫減重門診 5 位個案（已去識別；姓名改為代號，不放可辨識細節） =====
+const CASES = [
+{
+  id: 'A', who: 'A 小姐', age: 27, h: 152, goal: 60, chap: 'PMOS',
+  hook: 'PMOS，壓力大就吃炸物', tags: ['PMOS', '黑色棘皮症', '輪班工作'],
+  subj: ['輪班工作，外食為主', '近期體重上升約 10 kg；壓力大時吃炸物，偏好湯、肉、蛋糕', '很少運動；試過上健身房、節食', '糖尿病家族史', '目標 60 kg；每月預算約 1 萬元'],
+  obj: ['中央型肥胖', '黑色棘皮症（+）', '體脂 47.1%'],
+  stats: { '體重': '81.5 kg', 'BMI': '35.3', '腰圍': '110.5 cm', '血壓': '140/–' },
+  series: [['2026-04', 81.5], ['2026-04', 79.2], ['2026-05', 77.5], ['2026-06', 76.2], ['2026-07', 74.8], ['2026-08', 73.9], ['2026-09', 70.9], ['2026-10', 70.5], ['2026-11', 70.3]],
+  rounds: [
+    { title: '初診評估', when: '初診', reveal: 0,
+      situ: '她有黑色棘皮症和糖尿病家族史。除了量體重，你還要做什麼？',
+      opts: [
+        { t: '抽血：空腹血糖、HbA1c、胰島素、血脂、肝功能', g: 'best', real: true, fb: '黑色棘皮症是胰島素阻抗的表現，加上家族史，要找代謝異常。結果 GPT 164、GOT 62，肝指數明顯偏高。' },
+        { t: '先量體重腰圍，下次回診再抽血', g: 'ok', fb: '不算錯，但會延後發現異常。她的肝指數其實已經很高。' },
+        { t: '直接開減重藥，不用檢查', g: 'poor', fb: '沒有基準值，之後無法判斷改善多少，也可能漏掉需要處理的問題。' } ],
+      upd: { 'GPT': '164', 'GOT': '62' } },
+    { title: '選擇用藥', when: '初診', reveal: 1,
+      situ: 'BMI 35.3，每月預算約 1 萬元，目前沒有懷孕計畫。你怎麼開藥？',
+      opts: [
+        { t: 'Mounjaro 2.5 mg 起始，逐步加量；先談避孕', g: 'best', real: true, fb: 'PMOS 減重後排卵可能恢復，要先談避孕。用 tirzepatide 時，美國仿單建議開始與每次加量後 4 週，口服避孕藥要加屏障法。' },
+        { t: 'Wegovy 0.25 mg 起始', g: 'ok', fb: '也是合理選擇。一樣要先談避孕。' },
+        { t: '只開 metformin', g: 'ok', fb: 'PMOS 常用，可改善胰島素阻抗，但單用的減重幅度有限。' },
+        { t: '不開藥，請她少吃多動', g: 'poor', fb: '她已經試過健身房和節食，BMI 35 以上，單靠生活型態很難達到目標。' } ] },
+    { title: '飲食與運動', when: '第 1–3 個月', reveal: 4,
+      situ: '她輪班，壓力大就吃炸物，平常很少運動。你怎麼建議？',
+      opts: [
+        { t: '依班表固定兩到三餐，每餐先吃蛋白質；夜班前準備好點心；從每週 3 次騎車或走路開始', g: 'best', real: true, fb: '配合輪班作息、目標小而具體，比較做得到。她後來每週騎車或走路 3–5 次。' },
+        { t: '每天運動 1 小時', g: 'ok', fb: '方向對，但對輪班、原本很少運動的人，一開始不容易持續。' },
+        { t: '嚴格低醣加斷食', g: 'poor', fb: '輪班加上壓力性進食，限制太嚴容易反彈暴食。' } ],
+      upd: { 'GPT': '88' } },
+    { title: '追蹤：減重變慢', when: '第 4 個月（8 月）', reveal: 7,
+      situ: '用 Mounjaro 5 mg 第 4 個月，一個月只減 0.9 kg，沒有明顯副作用。下一步？',
+      opts: [
+        { t: '加量到 7.5 mg，繼續追蹤', g: 'best', real: true, fb: '耐受良好、減重變慢時，可以加量。加量後一個月又減了 3 kg。' },
+        { t: '維持 5 mg', g: 'ok', fb: '也可以，但體重可能停在這裡。' },
+        { t: '停藥，改生活型態', g: 'poor', fb: '停藥後體重通常會回升，現在停太早。' } ],
+      upd: { '體重': '70.5 kg', 'BMI': '30.5' } } ],
+  final: { '體重': '70.3 kg', 'BMI': '30.4' },
+  result: [['7 個月體重', '81.5 → 70.3 kg（−13.7%）'], ['BMI', '35.3 → 30.4'], ['GPT', '164 → 88'], ['運動', '很少 → 每週 3–5 次']],
+  lessons: ['黑色棘皮症提示胰島素阻抗，初診就要抽血', 'PMOS 減重前先談避孕；tirzepatide 會降低口服避孕藥效果', 'GPT 仍高於正常，要繼續追蹤']
+},
+{
+  id: 'B', who: 'B 小姐', age: 25, h: 155, goal: 58, chap: '身心',
+  hook: '身心科用藥後胖了 21 kg', tags: ['情感性精神疾患', 'PMOS', '糖尿病前期'],
+  subj: ['情感性精神疾患，服用 olanzapine 與 paroxetine', '用藥後體重從 47 增加到 68 kg', '月經不規則、痤瘡', '吃家裡煮的、吃得少，但喝含糖飲料；不運動', '目標 58 kg；每月預算約 5,000 元'],
+  obj: ['體脂 44.8%', 'HbA1c 5.9%（一年前）、5.8%（初診前）', 'TG 99、LDL 79 mg/dL'],
+  stats: { '體重': '68.0 kg', 'BMI': '28.3', '腰圍': '92 cm', 'HbA1c': '5.8%' },
+  series: [['2026-05', 68.0], ['2026-05', 66.2], ['2026-06', 64.3], ['2026-08', 61.7], ['2026-09', 60.5], ['2026-10', 58.3], ['2026-11', 58.8]],
+  rounds: [
+    { title: '先處理什麼', when: '初診', reveal: 0,
+      situ: '她的體重是在身心科用藥後增加的。你先怎麼做？',
+      opts: [
+        { t: '確認用藥和增重的時間關係，和身心科醫師討論，身心科藥物不自行更動', g: 'best', real: true, fb: 'olanzapine 與 paroxetine 都是增重風險高的藥。換藥要由身心科評估，避免病情復發。她的身心科藥物照常使用。' },
+        { t: '請她先自己少吃一點', g: 'ok', fb: '她本來就吃得少。問題出在含糖飲料和藥物，少吃效果有限。' },
+        { t: '請她停掉 olanzapine', g: 'poor', fb: '自行停藥可能讓精神疾病復發。換藥一定要和身心科一起決定。' } ],
+      upd: { '空腹胰島素': '19.3' } },
+    { title: '選擇用藥', when: '初診', reveal: 1,
+      situ: '每月預算約 5,000 元，同時在用 olanzapine 和 paroxetine。你怎麼選？',
+      opts: [
+        { t: 'Wegovy 0.25 mg 起始，追蹤情緒', g: 'best', real: true, fb: 'GLP-1 類藥物對抗精神病藥物造成的增重有隨機試驗支持。已有精神疾病者，用藥中要追蹤情緒。' },
+        { t: 'metformin', g: 'ok', fb: '對抗精神病藥物造成的增重也有證據，價格低，但減重幅度較小。' },
+        { t: 'Contrave', g: 'poor', fb: 'Contrave 含 bupropion，會影響 paroxetine 的代謝，也會降低癲癇閾值。要用必須先和身心科討論，不適合當第一選擇。' } ] },
+    { title: '飲食與運動', when: '第 1–3 個月', reveal: 3,
+      situ: '她吃得少，但每天喝含糖飲料，完全不運動。你怎麼建議？',
+      opts: [
+        { t: '含糖飲料換成無糖，每天固定時間出門走路', g: 'best', real: true, fb: '先改最主要的熱量來源，再加上容易做到的活動。' },
+        { t: '每餐飯量再減半', g: 'ok', fb: '她原本就吃得少，再減可能營養不足，也不好持續。' },
+        { t: '每天做高強度間歇訓練', g: 'poor', fb: '從不運動直接跳到高強度，很難持續，也容易受傷。' } ],
+      upd: { 'HbA1c': '5.2%' } },
+    { title: '追蹤：要不要加量', when: '第 3 個月（8 月）', reveal: 5,
+      situ: '用 Wegovy 0.5 mg，體重 61.7 kg，持續下降；HbA1c 降到 5.2%。預算有限。下一步？',
+      opts: [
+        { t: '維持 0.5 mg，繼續追蹤體重與情緒', g: 'best', real: true, fb: '體重持續下降、預算有限時，不一定要加量。10 月體重 58.3 kg，達到她自己的目標。' },
+        { t: '加量到 1.0 mg', g: 'ok', fb: '可以，但會增加費用和腸胃副作用，目前效果已經不錯。' },
+        { t: '血糖正常了，停藥', g: 'poor', fb: '停藥後體重和血糖通常會回升；身心科藥物還在用，增重的原因也還在。' } ],
+      upd: { '體重': '58.3 kg', 'BMI': '24.3' } } ],
+  final: { '體重': '58.8 kg', 'BMI': '24.5' },
+  result: [['6 個月體重', '68.0 → 58.8 kg（−13.5%）'], ['BMI', '28.3 → 24.5'], ['HbA1c', '5.8 → 5.2%'], ['身心科藥物', '照常使用']],
+  lessons: ['身心科藥物造成的增重，要和身心科一起處理，不自行停藥', 'Contrave 與 paroxetine 有交互作用', '已有精神疾病者，用藥中追蹤情緒']
+},
+{
+  id: 'C', who: 'C 小姐', age: 38, h: 167, goal: 75, chap: '備孕',
+  hook: '減重手術後復胖，想懷孕', tags: ['袖狀胃切除後', '計畫懷孕', '胃食道逆流'],
+  subj: ['結婚 1.5 年，想懷孕；G1P0，曾因 OHSS 住院', '2009 年袖狀胃切除，102 → 67 kg；近兩年回升到約 90 kg', '試過 4+2 飲食；午餐外食愛吃麵，晚餐便當', '胃食道逆流', '目標 75 kg'],
+  obj: ['體脂 44.1%', '血壓 120/90', '空腹血糖 123、TG 477、LDL 153 mg/dL'],
+  stats: { '體重': '92.5 kg', 'BMI': '33.2', '腰圍': '97 cm', 'HbA1c': '6.3%', 'TG': '477' },
+  series: [['2025-10', 92.5], ['2025-10', 91.5], ['2025-11', 89.5], ['2025-12', 87.5], ['2026-01', 85.5], ['2026-02', 83.6], ['2026-03', 83.2], ['2026-05', 79.9], ['2026-07', 80.1], ['2026-08', 78.5], ['2026-10', 79.0], ['2026-11', 79.3]],
+  rounds: [
+    { title: '選擇用藥', when: '初診', reveal: 2,
+      situ: '她想懷孕，但目前 BMI 33.2、糖尿病前期、TG 477。你怎麼安排？',
+      opts: [
+        { t: '先減重：Mounjaro 2.5 mg 起始，用藥期間有效避孕', g: 'best', real: true, fb: '懷孕期禁用，用藥期間要避孕。用 tirzepatide 時口服避孕藥效果會下降，宜用非口服方式或加屏障法。' },
+        { t: 'Wegovy 起始，用藥期間避孕', g: 'ok', fb: '也合理。semaglutide 依仿單要在受孕前至少 2 個月停藥。' },
+        { t: '開 Mounjaro，同時開始試孕', g: 'poor', fb: '懷孕期禁用。用藥中懷孕要立即停藥並轉產科。' } ] },
+    { title: '飲食與運動', when: '第 1–3 個月', reveal: 4,
+      situ: '她做過袖狀胃切除，愛吃麵食，初期有 6 週不能運動。你怎麼建議？',
+      opts: [
+        { t: '蛋白質優先（魚、蛋）、麵食減量、少量多餐；可以運動後加入重訓', g: 'best', real: true, fb: '手術後胃容量小，先吃蛋白質才能保住肌肉。她後來每週做重訓和核心訓練。' },
+        { t: '再試一次 4+2', g: 'ok', fb: '她試過了，之前體重仍然回升。' },
+        { t: '極低熱量代餐', g: 'poor', fb: '手術後本來就容易缺乏營養素，備孕前更要注意營養。' } ] },
+    { title: '追蹤：胃食道逆流', when: '第 4 個月（2026/1）', reveal: 5,
+      situ: '加到 7.5 mg 後，胃食道逆流變嚴重。你怎麼處理？',
+      opts: [
+        { t: '減回 5 mg；加上制酸藥，少量多餐、睡前 3 小時不進食', g: 'best', real: true, fb: '用能耐受的最高劑量。減回 5 mg 後體重仍持續下降。' },
+        { t: '直接停藥', g: 'ok', fb: '症狀會改善，但體重會回升，前面的效果會流失。' },
+        { t: '繼續加到 10 mg', g: 'poor', fb: '副作用已經影響生活，再加量通常更難耐受。' } ],
+      upd: { 'HbA1c': '5.7%', 'TG': '124' } },
+    { title: '計畫懷孕', when: '2026/10', reveal: 10,
+      situ: '體重 79 kg，HbA1c 5.4%，預計 12 月開始備孕。Mounjaro 怎麼停？',
+      opts: [
+        { t: '11 月初以前停藥（至少提前 1 個月），停藥後維持飲食運動，補充葉酸，和婦產科一起規劃', g: 'best', fb: 'tirzepatide 歐盟仿單要求至少提前 1 個月停藥。觀察性研究顯示受孕前 3 個月以上停藥較好，但她 38 歲，要和時間一起考量。她 11 月先減到 2.5 mg。' },
+        { t: '停藥隔天就開始試孕', g: 'ok', fb: '藥物還沒代謝完，不符合仿單建議。' },
+        { t: '確定懷孕後再停', g: 'poor', fb: '懷孕期禁用，等到驗孕陽性才停太晚。' } ],
+      upd: { '體重': '79.0 kg', 'BMI': '28.3', 'HbA1c': '5.4%', 'TG': '86' } } ],
+  final: { '體重': '79.3 kg', 'BMI': '28.4' },
+  result: [['一年體重', '92.5 → 79.3 kg（−14.3%）'], ['HbA1c', '6.3 → 5.4%'], ['TG', '477 → 86 mg/dL'], ['用藥', '7.5 mg 時逆流減回 5 mg，11 月減到 2.5 mg']],
+  lessons: ['用藥期間要避孕；tirzepatide 影響口服避孕藥', '減重手術後先顧蛋白質與營養', '計畫懷孕：依仿單提前停藥，越早規劃越好']
+},
+{
+  id: 'D', who: 'D 女士', age: 56, h: 160, goal: 55, chap: '更年期',
+  hook: '兩種癌症病史，肝膽科轉介脂肪肝', tags: ['子宮內膜癌', '大腸癌', 'B 肝帶原'],
+  subj: ['子宮內膜癌 IA 期、大腸癌病史', 'B 肝帶原，肝膽科因脂肪肝轉介', '外食為主，偏好肉類、飯麵、甜點；不運動', '試過耳針、埋線、中醫減重', '母親糖尿病；目標 55 kg'],
+  obj: ['GOT 41、GPT 60 U/L'],
+  stats: { '體重': '95.0 kg', 'BMI': '37.1', 'GPT': '60' },
+  series: [['2025-09', 95.0], ['2025-09', 91.9], ['2025-10', 90.7], ['2025-11', 88.2], ['2026-01', 85.7], ['2026-02', 83.2], ['2026-04', 82.1], ['2026-06', 78.3], ['2026-07', 79.0], ['2026-09', 80.9], ['2026-11', 80.1]],
+  rounds: [
+    { title: '初診評估', when: '初診', reveal: 0,
+      situ: '她是因為脂肪肝被轉介來減重。還要檢查什麼？',
+      opts: [
+        { t: '抽血：HbA1c、空腹血糖、血脂、腎功能、尿酸', g: 'best', real: true, fb: '結果 HbA1c 7.9%、空腹血糖 137：新診斷第 2 型糖尿病。另有 LDL 164、尿酸 7.8。' },
+        { t: '只追蹤肝指數', g: 'ok', fb: '會漏掉糖尿病。肥胖加家族史，一定要篩血糖。' },
+        { t: '她只是要減重，不用抽血', g: 'poor', fb: '她其實已經有糖尿病，自己不知道。' } ],
+      upd: { 'HbA1c': '7.9%', 'LDL': '164' } },
+    { title: '選擇用藥', when: '初診', reveal: 3,
+      situ: '新診斷糖尿病、BMI 37.1、脂肪肝，有子宮內膜癌和大腸癌病史。你怎麼選？',
+      opts: [
+        { t: 'Mounjaro 2.5 mg 起始，逐步加量', g: 'best', real: true, fb: '可同時處理血糖、體重與脂肪肝。GLP-1 類藥物的禁忌是甲狀腺髓質癌或 MEN2 的個人或家族史，子宮內膜癌和大腸癌病史不是禁忌。' },
+        { t: '只開 metformin', g: 'ok', fb: '糖尿病的基本用藥，但對體重和脂肪肝的幫助有限。' },
+        { t: '有癌症病史，不能用 GLP-1 類藥物', g: 'poor', fb: '這是誤解。禁忌只限甲狀腺髓質癌或 MEN2。' } ],
+      upd: { 'GPT': '55' } },
+    { title: '癌症病史的線索', when: '第 3 個月', reveal: 5,
+      situ: '子宮內膜癌加上大腸癌。除了減重，還要想到什麼？',
+      opts: [
+        { t: '林奇症候群：確認是否做過錯配修復（MMR）檢測或遺傳諮詢', g: 'best', fb: '子宮內膜癌合併大腸癌是林奇症候群的典型組合，會影響本人與家人的癌症篩檢。本個案是否做過檢測仍待確認。' },
+        { t: '請腫瘤科定期追蹤就好', g: 'ok', fb: '追蹤要做，但可能漏掉遺傳性的原因。' },
+        { t: '跟減重無關，不用管', g: 'poor', fb: '這對她和家人的篩檢都很重要。' } ],
+      upd: { 'HbA1c': '5.9%', 'GPT': '25' } },
+    { title: '追蹤：體重回升', when: '2026/9', reveal: 9,
+      situ: '6 月最低 78.3 kg，之後回升到 80.9 kg；回診時說開始喝含糖飲料。你怎麼處理？',
+      opts: [
+        { t: '回頭檢視飲食和運動，先停含糖飲料，確認有規律用藥', g: 'best', fb: '先找出回升的原因。她 HbA1c 仍維持 5.4%，肝指數正常。' },
+        { t: '直接加量', g: 'ok', fb: '可能有效，但沒處理飲食的變化，也會增加副作用。' },
+        { t: '藥沒效了，停藥', g: 'poor', fb: '一年仍減了 14 kg，停藥體重會回升更多。' } ],
+      upd: { '體重': '80.9 kg', 'BMI': '31.6', 'HbA1c': '5.4%', 'GPT': '21' } } ],
+  final: { '體重': '80.1 kg', 'BMI': '31.3' },
+  result: [['14 個月體重', '95.0 → 80.1 kg（−15.7%）'], ['HbA1c', '7.9 → 5.4%'], ['GPT', '60 → 21 U/L'], ['白蛋白', '4.4 g/dL（營養維持）']],
+  lessons: ['肥胖者初診要篩血糖，糖尿病常是這時才發現', '癌症病史不是 GLP-1 類藥物的禁忌', '子宮內膜癌合併大腸癌，想到林奇症候群']
+},
+{
+  id: 'E', who: 'E 奶奶', age: 74, h: 153, goal: null, chap: '高齡',
+  hook: '膝關節炎走不動，一年胖 10 kg', tags: ['糖尿病 13 年', '膝關節炎', '胃食道逆流'],
+  subj: ['膝退化性關節炎，走路困難', '一年內胖了 10 kg', '第 2 型糖尿病 13 年，服用 metformin 500 mg BID', '胃食道逆流、幽門桿菌胃炎；以前靠吃大量餅乾緩解', '早餐燕麥或麵包，午餐麵食，晚餐家裡煮'],
+  obj: ['體脂 49.2%', '空腹血糖 129 mg/dL'],
+  stats: { '體重': '78.8 kg', 'BMI': '33.7', '體脂': '49.2%', 'HbA1c': '6.8%' },
+  series: [['2024-12', 78.8], ['2025-02', 74.2], ['2025-05', 71.6], ['2025-08', 70.3], ['2025-11', 70.1], ['2026-01', 67.6], ['2026-04', 69.0], ['2026-07', 69.2]],
+  rounds: [
+    { title: '選擇用藥', when: '初診', reveal: 0,
+      situ: '74 歲，糖尿病 13 年，已用 metformin，有胃食道逆流和胃炎。要加什麼藥？',
+      opts: [
+        { t: '加 Jardiance 25 mg', g: 'best', real: true, fb: '降血糖、不太會低血糖，體重也會稍微下降。高齡者要注意脫水和泌尿生殖道感染。' },
+        { t: '加 Mounjaro', g: 'ok', fb: '減重效果更好，但她有胃食道逆流，高齡也要更注意肌肉流失。' },
+        { t: '加 sulfonylurea', g: 'poor', fb: '高齡者容易低血糖，而且會讓體重增加。' } ] },
+    { title: '飲食', when: '第 1–3 個月', reveal: 1,
+      situ: '她以前胃不舒服就吃餅乾，午餐常吃麵。你怎麼建議？',
+      opts: [
+        { t: '先治療胃炎和逆流；餅乾換成蛋、豆漿等蛋白質點心；麵食減量', g: 'best', real: true, fb: '胃不舒服改善，才不會靠餅乾壓。她改吃蛋、魚、肉當蛋白質，少吃麵，胃痛也改善了。' },
+        { t: '完全不准吃點心', g: 'ok', fb: '胃還不舒服時很難做到。' },
+        { t: '每天兩餐換成低熱量代餐', g: 'poor', fb: '高齡者蛋白質不足會加速肌肉流失。' } ],
+      upd: { '體重': '74.2 kg', '體脂': '46.7%' } },
+    { title: '運動', when: '第 3–6 個月', reveal: 2,
+      situ: '她膝蓋痛，走路困難。你怎麼建議運動？',
+      opts: [
+        { t: '坐姿或扶椅的下肢肌力訓練，加上平地快走，慢慢增加', g: 'best', fb: '肌力訓練保住肌肉，也能減輕膝蓋負擔。她實際做的是每週快走 1–3 次。' },
+        { t: '每天走路就好', g: 'ok', real: true, fb: '有幫助，但少了肌力訓練。她每週快走 1–3 次，體脂下降、非脂肪重量維持。' },
+        { t: '爬山、爬樓梯', g: 'poor', fb: '膝關節炎的人負擔太大。' } ],
+      upd: { '體重': '71.6 kg', '體脂': '42.3%', 'HbA1c': '7.3%' } },
+    { title: '追蹤：血糖沒降', when: '2026/4', reveal: 7,
+      situ: '體重減了 12%，但 HbA1c 仍在 7.0% 左右。你怎麼看？',
+      opts: [
+        { t: '高齡者 HbA1c 目標可以放寬，她一直在目標內；重點放在保住肌肉與活動能力', g: 'best', real: true, fb: 'ADA 對健康狀況較好的高齡者建議 HbA1c <7.0–7.5%，多重共病者 <8.0%。她 6 個月體脂從 49.2% 降到 42.3%，非脂肪重量維持。' },
+        { t: '加藥把 HbA1c 壓到 6.0% 以下', g: 'ok', fb: '高齡者壓太低容易低血糖、跌倒。' },
+        { t: '減重對血糖沒用，停藥', g: 'poor', fb: '減重讓她走得動、體脂下降，這些都是成果。' } ],
+      upd: { '體重': '69.2 kg', 'BMI': '29.6', 'HbA1c': '6.7%' } } ],
+  result: [['19 個月體重', '78.8 → 69.2 kg（−12.2%）'], ['體脂（6 個月）', '49.2 → 42.3%'], ['非脂肪重量', '40.0 → 41.3 kg'], ['HbA1c', '6.8 → 6.7%（維持在目標內）']],
+  lessons: ['高齡者減重，重點是減脂肪、保肌肉', '先找出「為什麼吃」：她是靠餅乾緩解胃不舒服', '高齡者 HbA1c 目標可以放寬']
+} ];
+
+const PTS = { best: 3, ok: 1, poor: 0 };
+const WIDE = matchMedia('(min-width: 900px)');
+const GLABEL = { best: '最佳處置', ok: '可以，但不是最好', poor: '不建議' };
+const MAX = 12;
+
+// ===== 進度（只存在這台裝置的瀏覽器） =====
+const KEY = 'clinic-sim-1227';
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { store = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+
+const app = document.getElementById('app');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function total() { return Object.values(store).reduce((a, r) => a + (r.done ? r.score : 0), 0); }
+function header() {
+  const done = Object.values(store).filter(r => r.done).length;
+  return `<header class="top"><div><h1>減重門診模擬</h1><div class="sub">高榮家醫減重門診 5 位真實個案（已去識別）</div></div>
+    <div class="score" aria-label="總分"><b>${total()}</b><span>/ ${MAX * CASES.length} 分．看完 ${done}/5</span></div></header>`;
+}
+
+// ===== 掛號單 =====
+function roster() {
+  app.innerHTML = header() + `
+    <p class="intro">今天門診有 5 位病人。點一位開始看診：每位有 4 個決定，選完會看到評分、理由，以及門診實際的做法。體重曲線會隨著看診揭曉。</p>
+    <div class="roster">${CASES.map((c, i) => {
+      const r = store[c.id];
+      const st = r && r.done ? `<span class="chip done">${r.score}/${MAX} 分</span>` : `<span class="chip todo">候診</span>`;
+      return `<button class="slot" data-id="${c.id}">
+        <div class="face" data-id="${c.id}">${c.id}</div>
+        <div class="meta"><div class="no">${String(i + 1).padStart(2, '0')} 號．${c.chap}</div><div class="who">${c.who}，${c.age} 歲</div><div class="hook">${c.hook}</div></div>
+        ${st}</button>`;
+    }).join('')}</div>
+    <div class="foot">個案資料來自高雄榮總家醫部減重門診，已去除姓名與可辨識細節；人物與場景圖為示意。選項的評分與說明為教學用途，不能取代臨床判斷。
+      <br><button class="reset" id="reset">清除我的作答紀錄</button></div>`;
+  app.querySelectorAll('.slot').forEach(b => b.onclick = () => startVisit(b.dataset.id));
+  app.querySelectorAll('.slot .face').forEach(f => portrait(f, f.dataset.id));
+  document.getElementById('reset').onclick = () => { store = {}; save(); roster(); };
+  window.scrollTo(0, 0);
+}
+
+// ===== 看診 =====
+let cur = null; // { c, round, picks: [], stats, fresh: [] }
+function startVisit(id) {
+  const c = CASES.find(x => x.id === id);
+  cur = { c, round: 0, picks: [], stats: { ...c.stats }, fresh: [], answered: false };
+  renderVisit();
+  window.scrollTo(0, 0);
+}
+// 人物圖卡：圖片載入成功才換掉代號字（還沒生圖時顯示代號）
+function portrait(el, id) {
+  const im = new Image(); im.alt = ''; im.onload = () => { el.textContent = ''; el.appendChild(im); }; im.src = `img/case-${id.toLowerCase()}.jpg`;
+}
+
+function chartSVG(c, upto) {
+  const W = 420, H = 240, L = 36, R = 12, T = 22, B = 30;
+  // 日期只有年月（去識別）；同月多筆在當月內平均分開
+  const pts = c.series.map(([d, w], i) => {
+    const same = c.series.filter(s => s[0] === d).length, k = c.series.slice(0, i).filter(s => s[0] === d).length;
+    const [yy, mm] = d.split('-').map(Number);
+    return [Date.UTC(yy, mm - 1, 1 + Math.round((k + 0.5) / same * 30)), w];
+  });
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const ws = pts.map(p => p[1]).concat(c.goal ? [c.goal] : []);
+  let lo = Math.floor(Math.min(...ws) - 2), hi = Math.ceil(Math.max(...ws) + 2);
+  const x = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = w => T + (hi - w) / (hi - lo) * (H - T - B);
+  let g = '';
+  // 格線與 y 軸刻度（每 5 kg）
+  for (let v = Math.ceil(lo / 5) * 5; v <= hi; v += 5) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)" stroke-width="1"/>`;
+    g += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="13" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${v}</text>`;
+  }
+  if (c.goal) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(c.goal)}" y2="${y(c.goal)}" stroke="var(--stamp)" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+    g += `<text x="${W - R}" y="${y(c.goal) - 6}" text-anchor="end" font-size="13" fill="var(--stamp)">目標 ${c.goal} kg</text>`;
+  }
+  // x 軸：首尾日期
+  const lab = d => { const [yy, mm] = d.split('-'); return `${yy.slice(2)}/${+mm}`; };
+  g += `<text x="${x(t0)}" y="${H - 10}" text-anchor="start" font-size="13" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${lab(c.series[0][0])}</text>`;
+  g += `<text x="${x(t1)}" y="${H - 10}" text-anchor="end" font-size="13" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${lab(c.series[c.series.length - 1][0])}</text>`;
+  // 未揭曉的部分：淡淡的時間軸
+  g += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--rule)" stroke-width="1.5"/>`;
+  const shown = pts.slice(0, upto + 1);
+  if (shown.length > 1) {
+    const d = shown.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+    const area = d + ` L${x(shown[shown.length - 1][0]).toFixed(1)},${H - B} L${x(shown[0][0]).toFixed(1)},${H - B} Z`;
+    g += `<path d="${area}" fill="var(--accent)" fill-opacity=".12"/>`;
+    g += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  shown.forEach((p, i) => { g += `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="${i === shown.length - 1 ? 6 : 4}" fill="var(--accent)" stroke="var(--sheet)" stroke-width="2"/>`; });
+  const last = shown[shown.length - 1];
+  const lx = x(last[0]), anchor = lx > W - 80 ? 'end' : 'start';
+  g += `<text x="${lx + (anchor === 'end' ? -10 : 10)}" y="${y(last[1]) - 10}" text-anchor="${anchor}" font-size="17" font-weight="700" fill="var(--ink)" font-family="IBM Plex Mono, monospace">${last[1]} kg</text>`;
+  if (upto > 0) {
+    const first = pts[0][1];
+    g += `<text x="${x(pts[0][0]) + 10}" y="${y(first) - 10}" font-size="13" fill="var(--muted)" font-family="IBM Plex Mono, monospace">${first}</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="體重曲線，目前 ${last[1]} 公斤">${g}</svg>`;
+}
+
+function renderVisit() {
+  const { c } = cur;
+  const done = cur.round >= c.rounds.length;
+  const rd = done ? null : c.rounds[cur.round];
+  const upto = done ? c.series.length - 1 : (cur.answered ? rd.reveal : (cur.round ? c.rounds[cur.round - 1].reveal : 0));
+  const statHTML = Object.entries(cur.stats).map(([k, v]) => `<div class="stat${cur.fresh.includes(k) ? ' new' : ''}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  const chart = `<section class="chart" aria-label="病歷">
+    <div class="chart-head">
+      <div class="portrait">${c.id}</div>
+      <div><h2>${c.who}，${c.age} 歲</h2><div class="tagline">${esc(c.hook)}｜身高 ${c.h} cm</div>
+        <div class="pills">${c.tags.map(t => `<span class="pill">${esc(t)}</span>`).join('')}</div></div>
+    </div>
+    <figure class="scene" id="scene"><img src="img/scene-${c.id.toLowerCase()}.jpg" alt="${esc(c.who)}的生活場景示意" onload="this.parentElement.classList.add('has')" onerror="this.parentElement.remove()"></figure>
+    <details class="sec hist" ${(cur.round === 0 && !cur.answered) || WIDE.matches ? 'open' : ''}><summary>病史與生活、檢查</summary>
+      <ul>${c.subj.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
+      <ul class="obj">${c.obj.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>
+    <div class="sec"><h3>目前數值</h3><div class="stats">${statHTML}</div></div>
+    <div class="sec"><h3>體重變化（kg）</h3><div class="svgbox">${chartSVG(c, upto)}</div>
+      <div class="legend">曲線隨看診進度揭曉${c.goal ? '；虛線是病人自訂的目標' : ''}</div></div>
+  </section>`;
+  let desk;
+  if (done) {
+    const score = cur.picks.reduce((a, p) => a + PTS[p], 0);
+    const grade = score >= 12 ? '完美處置' : score >= 9 ? '處置得當' : score >= 5 ? '還有進步空間' : '再想一想';
+    desk = `<section class="desk result"><div class="step">看診結束</div><h3>${c.who}的實際結果</h3>
+      <div class="grade">${score} / ${MAX} 分．${grade}</div>
+      <div class="rows">${c.result.map(([k, v]) => `<div class="row"><span>${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}</div>
+      <h3 style="font-size:17px;margin-top:12px">這位病人教我們的事</h3>
+      <ul class="lesson">${c.lessons.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+      <button class="next" id="home">回到掛號單，看下一位</button></section>`;
+  } else {
+    const pick = cur.answered ? cur.picks[cur.round] : null;
+    const pickIdx = cur.answered ? cur.pickIdx : -1;
+    desk = `<section class="desk"><div class="step">第 ${cur.round + 1} / ${c.rounds.length} 關</div>
+      <div class="when">${esc(rd.when)}</div><h3>${esc(rd.title)}</h3><p class="situ">${esc(rd.situ)}</p>
+      <div class="opts">${rd.opts.map((o, i) => {
+        const cls = ['opt', 'g-' + o.g, cur.answered ? 'reveal' : '', i === pickIdx ? 'pick' : ''].join(' ');
+        const lab = cur.answered ? `<div class="lab"><span class="chip ${o.g}">${GLABEL[o.g]}</span>${o.real ? '<span class="real">門診實際做法</span>' : ''}</div>` : '';
+        return `<button class="${cls}" data-i="${i}" ${cur.answered ? 'disabled' : ''}>${esc(o.t)}${lab}</button>`;
+      }).join('')}</div>
+      ${cur.answered ? (() => { const o = rd.opts[pickIdx]; const best = rd.opts.find(x => x.g === 'best');
+        const [wd, ww] = c.series[rd.reveal];
+        const upd = rd.upd ? Object.entries(rd.upd).filter(([k]) => k !== '體重').map(([k, v]) => `${k} ${v}`).join('、') : '';
+        return `<div class="fb" role="status"><p><span class="chip ${o.g}">${GLABEL[o.g]}．+${PTS[o.g]} 分</span></p><p class="why">${esc(o.fb)}</p>
+          <p class="upd">體重揭曉到 <b class="mono">${ww} kg</b>（${wd.replace('-', '/')}）${upd ? `；新的數值：<span class="mono">${esc(upd)}</span>` : ''}</p>
+          ${o.g !== 'best' ? `<p class="why"><b>最佳處置：</b>${esc(best.t)}。${esc(best.fb)}</p>` : ''}</div>
+          <button class="next" id="next">${cur.round + 1 < c.rounds.length ? '下一關' : '看結果'}</button>`; })() : ''}
+    </section>`;
+  }
+  app.innerHTML = header() + `<button class="back" id="back">← 掛號單</button><div class="visit">${chart}${desk}</div>`;
+  // 頭像：有圖才換
+  portrait(app.querySelector('.portrait'), c.id);
+  document.getElementById('back').onclick = roster;
+  app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => answer(+b.dataset.i));
+  const nx = document.getElementById('next'); if (nx) nx.onclick = nextRound;
+  const hm = document.getElementById('home'); if (hm) hm.onclick = roster;
+}
+
+function answer(i) {
+  const rd = cur.c.rounds[cur.round];
+  cur.answered = true; cur.pickIdx = i; cur.picks[cur.round] = rd.opts[i].g;
+  cur.fresh = [];
+  if (rd.upd) { Object.entries(rd.upd).forEach(([k, v]) => { cur.stats[k] = v; cur.fresh.push(k); }); }
+  renderVisit();
+  const fb = app.querySelector('.fb'); if (fb) fb.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+}
+function nextRound() {
+  cur.round++; cur.answered = false; cur.fresh = [];
+  if (cur.round >= cur.c.rounds.length) {
+    const score = cur.picks.reduce((a, p) => a + PTS[p], 0);
+    const prev = store[cur.c.id];
+    store[cur.c.id] = { done: true, score: prev && prev.done ? Math.max(prev.score, score) : score };
+    save();
+    if (cur.c.final) Object.assign(cur.stats, cur.c.final);
+  }
+  renderVisit();
+  document.querySelector('.desk').scrollIntoView({ block: 'start' });
+}
+
+roster();
+</script>
+
+</html>
